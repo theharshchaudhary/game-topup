@@ -1,18 +1,21 @@
+import { assetUrl } from '@/lib/api';
+import { useSettings } from '@/lib/settings-context';
 import type { Game } from '@/lib/types';
 import { Star, Users, TrendingUp } from 'lucide-react';
 
 export function GameCard({ game }: { game: Game }) {
+  const { money } = useSettings();
   const cheapest = game.denominations.filter((d) => d.active).sort((a, b) => a.price - b.price)[0];
 
   return (
     <a
-      href={`#/game/${game.slug}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl bg-slate-900 border border-white/5 hover:border-emerald-500/40 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-500/5"
+      href={`/game/${game.slug}`}
+      className="group relative flex flex-col overflow-hidden rounded-2xl bg-slate-900 border border-white/5 hover:border-brand-500/40 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-brand-500/5"
     >
       <div className="relative aspect-[16/10] overflow-hidden">
         <img
-          src={game.coverImage}
-          alt={game.title}
+          src={assetUrl(game.coverImage)}
+          alt=""
           loading="lazy"
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
@@ -24,7 +27,7 @@ export function GameCard({ game }: { game: Game }) {
             </span>
           )}
           {game.popular && (
-            <span className="px-2 py-0.5 rounded-full bg-emerald-400/90 text-emerald-950 text-[10px] font-bold uppercase tracking-wide flex items-center gap-1">
+            <span className="px-2 py-0.5 rounded-full bg-brand-400/90 text-brand-950 text-[10px] font-bold uppercase tracking-wide flex items-center gap-1">
               <TrendingUp className="w-2.5 h-2.5" /> Hot
             </span>
           )}
@@ -40,20 +43,24 @@ export function GameCard({ game }: { game: Game }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-4 py-3">
+      <div className="flex items-center justify-between gap-2 px-4 py-3">
         <div className="flex items-center gap-3 text-xs text-slate-400">
-          <span className="flex items-center gap-1">
-            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            {game.ratings.toFixed(1)}
-          </span>
-          <span className="flex items-center gap-1">
-            <Users className="w-3.5 h-3.5 text-cyan-400" />
-            {game.playersOnline}
-          </span>
+          {game.ratings > 0 && (
+            <span className="flex items-center gap-1">
+              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+              {game.ratings.toFixed(1)}
+            </span>
+          )}
+          {game.playersOnline && (
+            <span className="hidden sm:flex items-center gap-1">
+              <Users className="w-3.5 h-3.5 text-accent-400" />
+              {game.playersOnline}
+            </span>
+          )}
         </div>
         {cheapest && (
-          <span className="text-xs font-bold text-emerald-400">
-            from Rp {cheapest.price.toLocaleString('id-ID')}
+          <span className="text-xs font-bold text-brand-400">
+            from {money(cheapest.price)}
           </span>
         )}
       </div>

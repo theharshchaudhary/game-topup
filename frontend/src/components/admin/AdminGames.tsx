@@ -1,94 +1,83 @@
-import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
-import { formatCurrency, uid } from '@/lib/format';
-import type { Game, GameGenre, Denomination } from '@/lib/types';
-import { Plus, Pencil, Trash2, X, Search, ImageIcon } from 'lucide-react';
+import { useState } from 'react';
+import { api, assetUrl } from '@/lib/api';
+import { slugify } from '@/lib/format';
+import { useSettings } from '@/lib/settings-context';
+import { useLoad } from '@/lib/use-load';
+import type { AdminGame, Denomination, UserIdFormat } from '@/lib/types';
+import { LoadError, Spinner } from '@/components/feedback';
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Field, IconButton, ImageInput, inputCls, LinesInput, Modal, NumberInput, primaryBtn, secondaryBtn, StatusPill, Toggle, useAction } from './ui';
 
-const GENRES: GameGenre[] = ['MOBA', 'FPS', 'Battle Royale', 'RPG', 'Sports', 'Casual', 'Strategy'];
-
-const FALLBACK_IMAGES = [
-  'https://images.pexels.com/photos/9072216/pexels-photo-9072216.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
-  'https://images.pexels.com/photos/7862518/pexels-photo-7862518.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
-  'https://images.pexels.com/photos/7849511/pexels-photo-7849511.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
-  'https://images.pexels.com/photos/12660509/pexels-photo-12660509.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
-  'https://images.pexels.com/photos/27424788/pexels-photo-27424788.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
-  'https://images.pexels.com/photos/9072392/pexels-photo-9072392.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+const ID_FORMATS: { value: UserIdFormat; label: string }[] = [
+  { value: 'numeric', label: 'Numbers only' },
+  { value: 'alphanumeric', label: 'Letters and numbers' },
+  { value: 'any', label: 'Anything (Riot ID, player tag, username)' },
 ];
 
-function emptyGame(): Game {
+function emptyGame(genre: string, sortOrder: number): AdminGame {
   return {
-    id: uid(),
+    id: '',
     slug: '',
     title: '',
     publisher: '',
-    genre: 'MOBA',
+    genre,
     description: '',
-    currencyName: 'Diamonds',
+    currencyName: '',
     currencyIcon: '💎',
-    coverImage: FALLBACK_IMAGES[0],
-    bannerImage: FALLBACK_IMAGES[0],
-    iconImage: FALLBACK_IMAGES[0],
+    coverImage: '',
+    bannerImage: '',
+    iconImage: '',
     featured: false,
     popular: false,
     active: true,
-    ratings: 4.5,
-    playersOnline: '100K playing',
+    sortOrder,
+    ratings: 0,
+    playersOnline: '',
     requiresUserId: true,
+    userIdLabel: 'Player ID',
+    userIdPlaceholder: '',
+    userIdHelp: '',
+    userIdFormat: 'numeric',
     requiresServerId: false,
     serverOptions: [],
     denominations: [],
+    metaTitle: '',
+    metaDescription: '',
+    noindex: false,
   };
 }
 
 export function AdminGames() {
-  const [games, setGames] = useState<Game[]>([]);
-  const [editing, setEditing] = useState<Game | null>(null);
-  const [isNew, setIsNew] = useState(false);
+  const { catalog } = useSettings().settings;
+  const { data: games, error, reload } = useLoad(api.adminListGames);
+  const [editing, setEditing] = useState<AdminGame | null>(null);
   const [query, setQuery] = useState('');
-  const [saving, setSaving] = useState(false);
+  const { busy, run } = useAction();
 
-  const load = () => api.adminListGames().then(setGames);
-  useEffect(() => { load(); }, []);
+  if (error && !games) return <LoadError message={error} onRetry={reload} />;
+  if (!games) return <Spinner />;
 
-  const filtered = games.filter(
-    (g) => !query.trim() || g.title.toLowerCase().includes(query.toLowerCase()) || g.publisher.toLowerCase().includes(query.toLowerCase())
-  );
+  const needle = query.trim().toLowerCase();
+  const filtered = games.filter((g) => g.title.toLowerCase().includes(needle) || g.publisher.toLowerCase().includes(needle));
 
-  const startNew = () => {
-    setEditing(emptyGame());
-    setIsNew(true);
-  };
-  const startEdit = (g: Game) => {
-    setEditing(JSON.parse(JSON.stringify(g)) as Game);
-    setIsNew(false);
+  const startNew = () => setEditing(emptyGame(catalog.genres[0] ?? '', Math.max(-1, ...games.map((g) => g.sortOrder)) + 1));
+
+  const save = async (game: AdminGame, message: string) => {
+    const ok = await run(() => api.adminSaveGame(game), message);
+    if (ok) reload();
+    return ok;
   };
 
-  const save = async () => {
-    if (!editing) return;
-    if (!editing.title.trim() || !editing.slug.trim()) return;
-    setSaving(true);
-    await api.adminSaveGame(editing);
-    setSaving(false);
-    setEditing(null);
-    load();
-  };
-
-  const remove = async (g: Game) => {
+  const remove = async (g: AdminGame) => {
     if (!window.confirm(`Delete "${g.title}" and all its packages? This cannot be undone.`)) return;
-    await api.adminDeleteGame(g.id);
-    load();
-  };
-
-  const toggleActive = async (g: Game) => {
-    await api.adminSaveGame({ ...g, active: !g.active });
-    load();
+    if (await run(() => api.adminDeleteGame(g.id), 'Game deleted.')) reload();
   };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-white">Games</h2>
+          <h1 className="text-xl font-black text-white">Games</h1>
           <p className="text-sm text-slate-400 mt-0.5">{games.length} games in catalog</p>
         </div>
         <div className="flex items-center gap-2">
@@ -97,13 +86,14 @@ export function AdminGames() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search games"
               placeholder="Search games…"
-              className="bg-slate-900 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/50 w-48"
+              className="bg-slate-900 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500/50 w-48"
             />
           </div>
           <button
             onClick={startNew}
-            className="flex items-center gap-1.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-sm font-bold px-4 py-2 rounded-lg transition-colors"
+            className="flex items-center gap-1.5 bg-brand-400 hover:bg-brand-300 text-brand-950 text-sm font-bold px-4 py-2 rounded-lg transition-colors"
           >
             <Plus className="w-4 h-4" /> Add Game
           </button>
@@ -128,7 +118,7 @@ export function AdminGames() {
                 <tr key={g.id} className="border-b border-white/5 last:border-0 hover:bg-white/[0.02] transition-colors">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
-                      <img src={g.iconImage} alt="" className="w-9 h-9 rounded-lg object-cover" />
+                      {g.iconImage || g.coverImage ? <img src={assetUrl(g.iconImage || g.coverImage)} alt="" className="w-9 h-9 rounded-lg object-cover" /> : <span className="w-9 h-9 rounded-lg bg-slate-800" />}
                       <div>
                         <p className="font-bold text-white">{g.title}</p>
                         <p className="text-xs text-slate-500">{g.publisher}</p>
@@ -144,25 +134,12 @@ export function AdminGames() {
                     </div>
                   </td>
                   <td className="px-5 py-3">
-                    <button
-                      onClick={() => toggleActive(g)}
-                      className={`px-2.5 py-1 rounded-full border text-[11px] font-bold uppercase transition-colors ${
-                        g.active
-                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
-                          : 'bg-slate-500/15 border-slate-500/30 text-slate-400 hover:bg-slate-500/25'
-                      }`}
-                    >
-                      {g.active ? 'Live' : 'Hidden'}
-                    </button>
+                    <StatusPill on={g.active} onLabel="Live" offLabel="Hidden" label={`Toggle ${g.title}`} onClick={() => save({ ...g, active: !g.active }, g.active ? 'Game hidden.' : 'Game is live.')} />
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-1.5">
-                      <button onClick={() => startEdit(g)} className="p-2 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 transition-colors">
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button onClick={() => remove(g)} className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <IconButton label={`Edit ${g.title}`} onClick={() => setEditing(g)}><Pencil className="w-4 h-4" /></IconButton>
+                      <IconButton label={`Delete ${g.title}`} danger onClick={() => remove(g)}><Trash2 className="w-4 h-4" /></IconButton>
                     </div>
                   </td>
                 </tr>
@@ -176,11 +153,11 @@ export function AdminGames() {
       {editing && (
         <GameEditor
           game={editing}
-          isNew={isNew}
-          saving={saving}
+          saving={busy}
+          genres={[...new Set([...catalog.genres, ...games.map((g) => g.genre)])]}
           onChange={setEditing}
           onClose={() => setEditing(null)}
-          onSave={save}
+          onSave={async () => (await save(editing, 'Game saved.')) && setEditing(null)}
         />
       )}
     </div>
@@ -193,184 +170,158 @@ function Flag({ label, color }: { label: string; color: string }) {
 
 function GameEditor({
   game,
-  isNew,
   saving,
+  genres,
   onChange,
   onClose,
   onSave,
 }: {
-  game: Game;
-  isNew: boolean;
+  game: AdminGame;
   saving: boolean;
-  onChange: (g: Game) => void;
+  genres: string[];
+  onChange: (g: AdminGame) => void;
   onClose: () => void;
   onSave: () => void;
 }) {
-  const set = <K extends keyof Game>(key: K, value: Game[K]) => onChange({ ...game, [key]: value });
+  const patch = (changes: Partial<AdminGame>) => onChange({ ...game, ...changes });
+  const isNew = !game.id;
 
-  const updateDenom = (id: string, patch: Partial<Denomination>) =>
-    set('denominations', game.denominations.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  const setDenoms = (denominations: Denomination[]) => patch({ denominations });
+  const updateDenom = (id: string, changes: Partial<Denomination>) =>
+    setDenoms(game.denominations.map((d) => (d.id === id ? { ...d, ...changes } : d)));
+  const moveDenom = (i: number, by: number) => {
+    const next = [...game.denominations];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    setDenoms(next);
+  };
+  // The server swaps this temporary id for a real one.
+  const addDenom = () => setDenoms([...game.denominations, { id: `new-${crypto.randomUUID()}`, name: '', amount: 0, price: 0, active: true }]);
 
-  const addDenom = () =>
-    set('denominations', [...game.denominations, { id: uid(), name: '', amount: 0, price: 0, active: true }]);
+  const complete = game.title.trim() && game.slug && game.genre && game.denominations.every((d) => d.name.trim() && d.price > 0);
+  const small = 'bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-brand-500/50';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-slate-900 border border-white/10 rounded-2xl shadow-2xl">
-        <div className="sticky top-0 bg-slate-900 border-b border-white/5 px-6 py-4 flex items-center justify-between z-10">
-          <h3 className="text-base font-bold text-white">{isNew ? 'Add New Game' : `Edit: ${game.title}`}</h3>
-          <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="px-6 py-5 space-y-6">
-          {/* Basics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Title">
-              <input value={game.title} onChange={(e) => set('title', e.target.value)} className={inputCls} placeholder="Game title" />
-            </Field>
-            <Field label="Slug (URL)">
-              <input value={game.slug} onChange={(e) => set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} className={inputCls} placeholder="game-slug" />
-            </Field>
-            <Field label="Publisher">
-              <input value={game.publisher} onChange={(e) => set('publisher', e.target.value)} className={inputCls} placeholder="Publisher name" />
-            </Field>
-            <Field label="Genre">
-              <select value={game.genre} onChange={(e) => set('genre', e.target.value as GameGenre)} className={inputCls}>
-                {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
-            </Field>
-            <Field label="Currency name">
-              <input value={game.currencyName} onChange={(e) => set('currencyName', e.target.value)} className={inputCls} placeholder="e.g. Diamonds" />
-            </Field>
-            <Field label="Currency emoji">
-              <input value={game.currencyIcon} onChange={(e) => set('currencyIcon', e.target.value.slice(0, 4))} className={inputCls} placeholder="💎" />
-            </Field>
-            <Field label="Players online label">
-              <input value={game.playersOnline} onChange={(e) => set('playersOnline', e.target.value)} className={inputCls} placeholder="1.2M playing" />
-            </Field>
-            <Field label="Rating (0–5)">
-              <input type="number" min={0} max={5} step={0.1} value={game.ratings} onChange={(e) => set('ratings', Number(e.target.value))} className={inputCls} />
-            </Field>
-          </div>
-
-          <Field label="Description">
-            <textarea value={game.description} onChange={(e) => set('description', e.target.value)} rows={3} className={inputCls} placeholder="Short marketing description shown on the game page." />
-          </Field>
-
-          {/* Images */}
-          <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5" /> Image URLs
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Field label="Cover / Icon">
-                <input value={game.coverImage} onChange={(e) => { set('coverImage', e.target.value); set('iconImage', e.target.value); set('bannerImage', e.target.value); }} className={inputCls} />
-              </Field>
-              <Field label="Banner">
-                <input value={game.bannerImage} onChange={(e) => set('bannerImage', e.target.value)} className={inputCls} />
-              </Field>
-              <Field label="Server options (comma-separated)">
-                <input
-                  value={game.serverOptions?.join(', ') ?? ''}
-                  onChange={(e) => set('serverOptions', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
-                  className={inputCls}
-                  placeholder="2001, 2101"
-                />
-              </Field>
-            </div>
-          </div>
-
-          {/* Toggles */}
-          <div className="flex flex-wrap gap-5">
-            <Toggle label="Active (visible in store)" checked={game.active} onChange={(v) => set('active', v)} />
-            <Toggle label="Featured" checked={game.featured} onChange={(v) => set('featured', v)} />
-            <Toggle label="Popular (hot badge)" checked={game.popular} onChange={(v) => set('popular', v)} />
-            <Toggle label="Requires Player ID" checked={game.requiresUserId} onChange={(v) => set('requiresUserId', v)} />
-            <Toggle label="Requires Server ID" checked={game.requiresServerId} onChange={(v) => set('requiresServerId', v)} />
-          </div>
-
-          {/* Denominations */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Top Up Packages ({game.denominations.length})</p>
-              <button onClick={addDenom} className="flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300">
-                <Plus className="w-3.5 h-3.5" /> Add package
-              </button>
-            </div>
-            <div className="space-y-2">
-              {game.denominations.map((d) => (
-                <div key={d.id} className="flex flex-wrap items-center gap-2 bg-slate-950/60 border border-white/5 rounded-xl px-3 py-2.5">
-                  <input value={d.name} onChange={(e) => updateDenom(d.id, { name: e.target.value })} placeholder="Package name" className="bg-transparent text-sm text-white font-semibold focus:outline-none flex-1 min-w-[140px]" />
-                  <input type="number" value={d.amount || ''} onChange={(e) => updateDenom(d.id, { amount: Number(e.target.value) })} placeholder="Amount" className="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white w-24 focus:outline-none focus:border-emerald-500/50" />
-                  <input type="number" value={d.price || ''} onChange={(e) => updateDenom(d.id, { price: Number(e.target.value) })} placeholder="Price" className="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white w-28 focus:outline-none focus:border-emerald-500/50" />
-                  <input value={d.bonus ?? ''} onChange={(e) => updateDenom(d.id, { bonus: e.target.value })} placeholder="Bonus label" className="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white w-28 focus:outline-none focus:border-emerald-500/50" />
-                  <input value={d.badge ?? ''} onChange={(e) => updateDenom(d.id, { badge: e.target.value })} placeholder="Badge" className="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white w-24 focus:outline-none focus:border-emerald-500/50" />
-                  <button
-                    onClick={() => updateDenom(d.id, { active: !d.active })}
-                    className={`px-2 py-1 rounded-full border text-[10px] font-bold uppercase ${d.active ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-slate-500/15 border-slate-500/30 text-slate-400'}`}
-                  >
-                    {d.active ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    onClick={() => set('denominations', game.denominations.filter((x) => x.id !== d.id))}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-              {game.denominations.length === 0 && (
-                <p className="text-sm text-slate-500 py-3 text-center bg-slate-950/40 rounded-xl border border-dashed border-white/10">
-                  No packages yet — add at least one so players can top up.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="sticky bottom-0 bg-slate-900 border-t border-white/5 px-6 py-4 flex justify-end gap-3">
-          <button onClick={onClose} className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={onSave}
-            disabled={saving || !game.title.trim() || !game.slug.trim() || game.denominations.length === 0}
-            className="bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-sm font-bold px-5 py-2.5 rounded-xl transition-colors"
-          >
+    <Modal
+      wide
+      title={isNew ? 'Add New Game' : `Edit: ${game.title}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button onClick={onClose} className={secondaryBtn}>Cancel</button>
+          <button onClick={onSave} disabled={saving || !complete} className={primaryBtn}>
             {saving ? 'Saving…' : isNew ? 'Create Game' : 'Save Changes'}
           </button>
+        </>
+      }
+    >
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Field label="Title">
+            <input
+              value={game.title}
+              onChange={(e) => patch({ title: e.target.value, ...(isNew && game.slug === slugify(game.title) ? { slug: slugify(e.target.value) } : {}) })}
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Slug (URL)">
+            <input value={game.slug} onChange={(e) => patch({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} className={inputCls} />
+          </Field>
+          <Field label="Publisher"><input value={game.publisher} onChange={(e) => patch({ publisher: e.target.value })} className={inputCls} /></Field>
+          <Field label="Genre">
+            <select value={game.genre} onChange={(e) => patch({ genre: e.target.value })} className={inputCls}>
+              {genres.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </Field>
+          <Field label="Currency name"><input value={game.currencyName} onChange={(e) => patch({ currencyName: e.target.value })} className={inputCls} placeholder="Diamonds" /></Field>
+          <Field label="Currency emoji"><input value={game.currencyIcon} maxLength={16} onChange={(e) => patch({ currencyIcon: e.target.value })} className={inputCls} /></Field>
+          <Field label="Players online label"><input value={game.playersOnline} onChange={(e) => patch({ playersOnline: e.target.value })} className={inputCls} placeholder="Leave empty to hide" /></Field>
+          <Field label="Rating (0–5, 0 hides it)"><NumberInput value={game.ratings} min={0} max={5} onChange={(ratings) => patch({ ratings })} /></Field>
+          <Field label="Order in store"><NumberInput value={game.sortOrder} min={0} step={1} onChange={(sortOrder) => patch({ sortOrder })} /></Field>
         </div>
+
+        <Field label="Description">
+          <textarea value={game.description} onChange={(e) => patch({ description: e.target.value })} rows={3} className={inputCls} />
+        </Field>
+
+        <Section title="Images">
+          <ImageInput label="Cover" value={game.coverImage} onChange={(coverImage) => patch({ coverImage })} />
+          <ImageInput label="Banner" help="Uses the cover when empty." value={game.bannerImage} onChange={(bannerImage) => patch({ bannerImage })} />
+          <ImageInput label="Icon" help="Uses the cover when empty." value={game.iconImage} onChange={(iconImage) => patch({ iconImage })} />
+        </Section>
+
+        <Section title="Visibility">
+          <div className="flex flex-wrap gap-5">
+            <Toggle label="Active (visible in store)" checked={game.active} onChange={(active) => patch({ active })} />
+            <Toggle label="Featured" checked={game.featured} onChange={(featured) => patch({ featured })} />
+            <Toggle label="Popular (hot badge)" checked={game.popular} onChange={(popular) => patch({ popular })} />
+          </div>
+        </Section>
+
+        <Section title="Account details customers enter">
+          <Toggle label="Ask for a player ID" checked={game.requiresUserId} onChange={(requiresUserId) => patch({ requiresUserId })} />
+          {game.requiresUserId && (
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Field label"><input value={game.userIdLabel} onChange={(e) => patch({ userIdLabel: e.target.value })} className={inputCls} placeholder="Player ID" /></Field>
+              <Field label="Accepts">
+                <select value={game.userIdFormat} onChange={(e) => patch({ userIdFormat: e.target.value as UserIdFormat })} className={inputCls}>
+                  {ID_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Example"><input value={game.userIdPlaceholder} onChange={(e) => patch({ userIdPlaceholder: e.target.value })} className={inputCls} placeholder="e.g. 12345678" /></Field>
+              <Field label="Help text"><input value={game.userIdHelp} onChange={(e) => patch({ userIdHelp: e.target.value })} className={inputCls} placeholder="Where to find it" /></Field>
+            </div>
+          )}
+          <Toggle label="Ask for a server" checked={game.requiresServerId} onChange={(requiresServerId) => patch({ requiresServerId })} />
+          {game.requiresServerId && (
+            <Field label="Servers" help="One per line. Leave empty to let customers type it.">
+              <LinesInput value={game.serverOptions} onChange={(serverOptions) => patch({ serverOptions })} />
+            </Field>
+          )}
+        </Section>
+
+        <Section title="Search engines">
+          <Field label="SEO title (optional)"><input value={game.metaTitle} maxLength={160} onChange={(e) => patch({ metaTitle: e.target.value })} className={inputCls} placeholder="Uses the pattern in Settings > SEO" /></Field>
+          <Field label="SEO description (optional)"><textarea value={game.metaDescription} maxLength={320} rows={2} onChange={(e) => patch({ metaDescription: e.target.value })} className={inputCls} /></Field>
+          <Toggle label="Hide this game from search engines" checked={game.noindex} onChange={(noindex) => patch({ noindex })} />
+        </Section>
+
+        <Section title={`Top up packages (${game.denominations.length})`}>
+          <div className="space-y-2">
+            {game.denominations.map((d, i) => (
+              <div key={d.id} className="flex flex-wrap items-center gap-2 bg-slate-950/60 border border-white/5 rounded-xl px-3 py-2.5">
+                <input aria-label="Package name" value={d.name} onChange={(e) => updateDenom(d.id, { name: e.target.value })} placeholder="Package name" className={`${small} flex-1 min-w-[140px] font-semibold`} />
+                <NumberInput aria-label="Amount" value={d.amount} min={0} step={1} onChange={(amount) => updateDenom(d.id, { amount })} className={`${small} w-24`} />
+                <NumberInput aria-label="Price" value={d.price} min={0} onChange={(price) => updateDenom(d.id, { price })} className={`${small} w-28`} />
+                <input aria-label="Bonus" value={d.bonus ?? ''} onChange={(e) => updateDenom(d.id, { bonus: e.target.value })} placeholder="Bonus" className={`${small} w-28`} />
+                <input aria-label="Badge" value={d.badge ?? ''} onChange={(e) => updateDenom(d.id, { badge: e.target.value })} placeholder="Badge" className={`${small} w-24`} />
+                <StatusPill on={d.active} onLabel="On" offLabel="Off" label={`Toggle ${d.name || 'package'}`} onClick={() => updateDenom(d.id, { active: !d.active })} />
+                <div className="flex">
+                  {i > 0 && <IconButton label="Move up" onClick={() => moveDenom(i, -1)}><ArrowUp className="w-3.5 h-3.5" /></IconButton>}
+                  {i < game.denominations.length - 1 && <IconButton label="Move down" onClick={() => moveDenom(i, 1)}><ArrowDown className="w-3.5 h-3.5" /></IconButton>}
+                  <IconButton label="Remove package" danger onClick={() => setDenoms(game.denominations.filter((x) => x.id !== d.id))}><Trash2 className="w-3.5 h-3.5" /></IconButton>
+                </div>
+              </div>
+            ))}
+            {game.denominations.length === 0 && (
+              <p className="text-sm text-slate-500 py-3 text-center bg-slate-950/40 rounded-xl border border-dashed border-white/10">
+                No packages yet. Add at least one so players can top up.
+              </p>
+            )}
+          </div>
+          <button type="button" onClick={addDenom} className="flex items-center gap-1 text-xs font-bold text-brand-400 hover:text-brand-300">
+            <Plus className="w-3.5 h-3.5" /> Add package
+          </button>
+        </Section>
       </div>
-    </div>
+    </Modal>
   );
 }
 
-const inputCls =
-  'w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/15 transition';
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div>
-      <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">{label}</label>
+    <section className="space-y-4 border-t border-white/5 pt-5">
+      <h3 className="text-sm font-bold text-white">{title}</h3>
       {children}
-    </div>
-  );
-}
-
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button type="button" onClick={() => onChange(!checked)} className="flex items-center gap-2 group">
-      <span
-        className={`w-9 h-5 rounded-full relative transition-colors ${checked ? 'bg-emerald-400' : 'bg-slate-700'}`}
-      >
-        <span
-          className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`}
-        />
-      </span>
-      <span className="text-xs font-semibold text-slate-300 group-hover:text-white transition-colors">{label}</span>
-    </button>
+    </section>
   );
 }

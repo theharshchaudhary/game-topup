@@ -2,6 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Defaults until the store theme loads; see applyTheme() in settings-context.tsx. */
+:root {
+  --brand-300: 113 224 184;
+  --brand-400: 52 211 153;
+  --brand-500: 44 179 130;
+  --brand-950: 10 42 31;
+  --accent-300: 100 224 243;
+  --accent-400: 34 211 238;
+  --accent-500: 29 179 202;
+  --accent-950: 7 42 48;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -14,7 +26,32 @@
     @apply bg-slate-900 text-white;
   }
   ::selection {
-    @apply bg-emerald-400/30 text-white;
+    @apply bg-brand-400/30 text-white;
+  }
+}
+
+/* Admin-written pages, rendered from Markdown. */
+.prose-page h1, .prose-page h2, .prose-page h3 {
+  @apply font-bold text-white mt-8 mb-3 text-xl;
+}
+.prose-page p, .prose-page ul, .prose-page ol {
+  @apply text-slate-300 leading-relaxed my-4;
+}
+.prose-page ul {
+  @apply list-disc pl-6;
+}
+.prose-page ol {
+  @apply list-decimal pl-6;
+}
+.prose-page a {
+  @apply text-brand-400 underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

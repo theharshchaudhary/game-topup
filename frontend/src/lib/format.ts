@@ -1,13 +1,35 @@
-export function formatCurrency(value: number): string {
-  return 'Rp ' + Math.round(value).toLocaleString('id-ID');
+import type { StoreSettings } from './types';
+
+const SEPARATORS = { dot: '.', comma: ',', space: ' ', none: '' };
+
+/** Mirrors Settings::money() on the server, so prices look the same on screen and in emails. */
+export function moneyFormatter(general: StoreSettings['general']): (value: number) => string {
+  return (value) => {
+    const [whole, fraction] = value.toFixed(general.currencyDecimals).split('.');
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, SEPARATORS[general.thousandsSeparator]);
+    const number = fraction ? grouped + SEPARATORS[general.decimalSeparator] + fraction : grouped;
+    switch (general.currencyPosition) {
+      case 'before':
+        return general.currencySymbol + number;
+      case 'after':
+        return number + general.currencySymbol;
+      case 'after-space':
+        return `${number} ${general.currencySymbol}`;
+      default:
+        return `${general.currencySymbol} ${number}`;
+    }
+  };
 }
 
-export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+export function feeLabel(method: { feeFlat: number; feePercent: number }, money: (value: number) => string): string {
+  const parts = [];
+  if (method.feePercent > 0) parts.push(`${method.feePercent}%`);
+  if (method.feeFlat > 0) parts.push(money(method.feeFlat));
+  return parts.join(' + ');
 }
 
 export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
+  return new Date(iso).toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -23,14 +45,13 @@ export function timeAgo(iso: string): string {
   if (mins < 60) return `${mins}m ago`;
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
-export function orderId(): string {
-  return 'INV-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
-}
-
-export function uid(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export function slugify(text: string): string {
+  return text
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
