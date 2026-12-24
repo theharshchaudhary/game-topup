@@ -74,8 +74,8 @@ return [
                 'currencySymbol' => $text('Currency symbol', 'Rp', ['section' => 'Region', 'required' => true, 'max' => 8]),
                 'currencyPosition' => ['type' => 'select', 'label' => 'Symbol position', 'default' => 'before-space', 'section' => 'Region', 'options' => ['before' => 'Before ($10)', 'before-space' => 'Before with space (Rp 10)', 'after' => 'After (10$)', 'after-space' => 'After with space (10 $)']],
                 'currencyDecimals' => $number('Decimal places', 0, ['section' => 'Region', 'min' => 0, 'max' => 2, 'integer' => true]),
-                'thousandsSeparator' => ['type' => 'select', 'label' => 'Thousands separator', 'default' => '.', 'section' => 'Region', 'options' => ['.' => 'Dot', ',' => 'Comma', ' ' => 'Space', '' => 'None']],
-                'decimalSeparator' => ['type' => 'select', 'label' => 'Decimal separator', 'default' => ',', 'section' => 'Region', 'options' => [',' => 'Comma', '.' => 'Dot']],
+                'thousandsSeparator' => ['type' => 'select', 'label' => 'Thousands separator', 'default' => 'dot', 'section' => 'Region', 'options' => ['dot' => 'Dot', 'comma' => 'Comma', 'space' => 'Space', 'none' => 'None']],
+                'decimalSeparator' => ['type' => 'select', 'label' => 'Decimal separator', 'default' => 'comma', 'section' => 'Region', 'options' => ['comma' => 'Comma', 'dot' => 'Dot']],
             ],
         ],
 

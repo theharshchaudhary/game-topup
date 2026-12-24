@@ -121,7 +121,8 @@ class Settings
     public function money(float $value): string
     {
         $s = $this->group('general');
-        $number = number_format($value, (int) $s['currencyDecimals'], $s['decimalSeparator'], $s['thousandsSeparator']);
+        $separators = ['dot' => '.', 'comma' => ',', 'space' => ' ', 'none' => ''];
+        $number = number_format($value, (int) $s['currencyDecimals'], $separators[$s['decimalSeparator']], $separators[$s['thousandsSeparator']]);
 
         return match ($s['currencyPosition']) {
             'before' => $s['currencySymbol'].$number,
@@ -180,8 +181,7 @@ class Settings
                 $rules[$path] = ['required', 'regex:/^#[0-9a-fA-F]{6}$/'];
                 break;
             case 'select':
-                // Blank and " " are valid separators but arrive trimmed to null, see normalize().
-                $rules[$path] = ['nullable', Rule::in(array_map('strval', array_keys($field['options'])))];
+                $rules[$path] = ['required', Rule::in(array_map('strval', array_keys($field['options'])))];
                 break;
             case 'tags':
                 $rules[$path] = ['present', 'array', 'max:100'];

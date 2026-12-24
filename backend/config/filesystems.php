@@ -30,6 +30,13 @@ return [
 
     'disks' => [
 
+        // Images uploaded in the admin panel. Public without needing storage:link.
+        'uploads' => [
+            'driver' => 'local',
+            'root' => public_path('uploads'),
+            'throw' => true,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
