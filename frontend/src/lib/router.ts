@@ -1,5 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
+/** The path the server rendered, before any old-style link was upgraded. */
+export const servedPath = window.location.pathname.replace(/\/+$/, '') || '/';
+
 /** Links from before the store had real URLs (`/#/game/x`) keep working. */
 function upgradeHashUrl(): void {
   if (window.location.hash.startsWith('#/')) {

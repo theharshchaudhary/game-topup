@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { api } from './api';
+import { servedPath } from './router';
 import type { SeoData } from './types';
 
 function setTag(selector: string, create: () => HTMLElement, attr: string, value: string): void {
@@ -58,7 +59,7 @@ function apply(seo: SeoData): void {
 
 /** Keeps the page metadata in step with navigation. The server already filled in the first page. */
 export function useSeo(path: string): void {
-  const served = useRef(document.getElementById('boot') ? path : null);
+  const served = useRef(document.getElementById('boot') ? servedPath : null);
   useEffect(() => {
     if (served.current === path) return;
     served.current = null;
